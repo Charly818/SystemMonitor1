@@ -7,13 +7,14 @@ namespace SystemMonitor
 {
     internal sealed class StatsWindow : Window
     {
-        readonly TextBlock text = new TextBlock { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 14, Margin = new Thickness(16) };
+        readonly TextBlock text = new TextBlock { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 14, Margin = new Thickness(16), Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xE8, 0xE8)) };
         readonly DispatcherTimer timer;
 
         public StatsWindow()
         {
             Title = "Статистика";
             Icon = Util.AppIcon();
+            DarkTheme.Apply(this);
             SizeToContent = SizeToContent.WidthAndHeight;
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;

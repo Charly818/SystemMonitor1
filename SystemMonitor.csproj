@@ -11,7 +11,7 @@
     <StartupObject>SystemMonitor.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <Version>2.0.4</Version>
+    <Version>2.0.5</Version>
     <UpdateRepo></UpdateRepo>
     <StatsUrl></StatsUrl>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

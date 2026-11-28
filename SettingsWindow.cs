@@ -19,6 +19,7 @@ namespace SystemMonitor
         {
             Title = "Налаштування монітора";
             Icon = Util.AppIcon();
+            DarkTheme.Apply(this);
             Width = 620;
             Height = 720;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -54,7 +55,7 @@ namespace SystemMonitor
 
         static void AddNote(StackPanel p, string text)
         {
-            p.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, Margin = new Thickness(0, 4, 0, 4) });
+            p.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Util.Brush("#8A949E"), Margin = new Thickness(0, 4, 0, 4) });
         }
 
         static void AddCheck(StackPanel p, string label, Func<bool> get, Action<bool> set)
@@ -90,7 +91,7 @@ namespace SystemMonitor
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
             row.Children.Add(new TextBlock { Text = label, Width = 210, VerticalAlignment = VerticalAlignment.Center });
             TextBox tb = new TextBox { Text = get(), Width = 100 };
-            Border sw = new Border { Width = 24, Height = 24, Margin = new Thickness(8, 0, 0, 0), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Background = Util.Brush(get()) };
+            Border sw = new Border { Width = 24, Height = 24, Margin = new Thickness(8, 0, 0, 0), BorderBrush = Util.Brush("#3A3A3A"), BorderThickness = new Thickness(1), Background = Util.Brush(get()) };
             Action commit = delegate
             {
                 Color c;
@@ -120,7 +121,7 @@ namespace SystemMonitor
         {
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
             row.Children.Add(new TextBlock { Text = label, Width = 190, VerticalAlignment = VerticalAlignment.Top });
-            TextBlock v = new TextBlock { Width = 360, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray };
+            TextBlock v = new TextBlock { Width = 360, TextWrapping = TextWrapping.Wrap, Foreground = Util.Brush("#9AA4AD") };
             row.Children.Add(v);
             p.Children.Add(row);
             return v;

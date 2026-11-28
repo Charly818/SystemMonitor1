@@ -1,0 +1,56 @@
+name: build-and-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Номер нової версії, наприклад 2.1.0 (залиште порожнім, щоб лише зібрати без релізу)'
+        required: false
+        default: ''
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Визначаємо версію
+        id: ver
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            V="${{ github.event.inputs.version }}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="0.0.0"
+          fi
+          V="${V#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Збірка
+        run: dotnet publish SystemMonitor.csproj -c Release -o publish -p:Version=${{ steps.ver.outputs.version }} -p:UpdateRepo=${{ github.repository }} -p:StatsUrl=${{ vars.STATS_URL }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SystemMonitor
+          path: publish/SystemMonitor.exe
+
+      # Реліз створюється як ЧЕРНЕТКА: користувачі його не бачать, доки ви не натиснете «Publish release».
+      - name: Чернетка релізу
+        if: steps.ver.outputs.version != '0.0.0'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: v${{ steps.ver.outputs.version }}
+          draft: true
+          files: publish/SystemMonitor.exe
