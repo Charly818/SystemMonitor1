@@ -32,7 +32,7 @@ namespace SystemMonitor
         {
             try
             {
-                Log.Write("старт, версія 2.0.5, ОС " + Environment.OSVersion.Version + (SafeStart ? ", БЕЗПЕЧНИЙ РЕЖИМ" : ""));
+                Log.Write("старт, версія 2.0.7, ОС " + Environment.OSVersion.Version + (SafeStart ? ", БЕЗПЕЧНИЙ РЕЖИМ" : ""));
                 Log.Write("крок 1: конфіг");
                 AppConfig.Load();
                 if (SafeStart)

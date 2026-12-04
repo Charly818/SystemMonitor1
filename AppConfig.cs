@@ -72,6 +72,7 @@ namespace SystemMonitor
 
         public Dictionary<string, bool> Rows = DefaultRows();
         public Dictionary<string, double[]> Positions = new Dictionary<string, double[]>();
+        public Dictionary<string, double[]> Sizes = new Dictionary<string, double[]>();
 
         public static Dictionary<string, bool> DefaultRows()
         {
@@ -104,6 +105,7 @@ namespace SystemMonitor
             foreach (KeyValuePair<string, bool> kv in DefaultRows())
                 if (!Cur.Rows.ContainsKey(kv.Key)) Cur.Rows[kv.Key] = kv.Value;
             if (Cur.Positions == null) Cur.Positions = new Dictionary<string, double[]>();
+            if (Cur.Sizes == null) Cur.Sizes = new Dictionary<string, double[]>();
 
             if (Cur.ConfigVersion < 3)
             {

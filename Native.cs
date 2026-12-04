@@ -93,6 +93,9 @@ namespace SystemMonitor
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr ExtractIcon(IntPtr hInst, string file, int index);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr hIcon);
 
+        [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool ReleaseCapture();
+
         public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
         public const uint SRCCOPY = 0x00CC0020;
         public const uint CAPTUREBLT = 0x40000000;

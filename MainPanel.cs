@@ -63,37 +63,41 @@ namespace SystemMonitor
         }
     }
 
-    /// <summary>Невеликий графік: кілька ліній на прозорому полотні.</summary>
+    /// <summary>Графік, що тягнеться за розміром вікна: кілька ліній на полотні з підписом і базовою лінією.</summary>
     internal sealed class GraphView
     {
-        public readonly Canvas Canvas = new Canvas();
+        public readonly Grid Root = new Grid();
+        readonly Canvas canvas = new Canvas();
         readonly WShapes.Polyline[] lines;
-        readonly double w, h;
 
-        public GraphView(double width, double height, string caption, string[] colors, double fontSize)
+        public GraphView(double minHeight, string caption, string[] colors, double fontSize)
         {
-            w = width; h = height;
-            Canvas.Width = w; Canvas.Height = h;
-            Canvas.Margin = new Thickness(0, 2, 0, 2);
-            WShapes.Line baseLine = new WShapes.Line { X1 = 0, Y1 = h - 1, X2 = w, Y2 = h - 1, Stroke = Util.Brush("#66FFFFFF"), StrokeThickness = 1 };
-            Canvas.Children.Add(baseLine);
-            TextBlock cap = new TextBlock { Text = caption, FontFamily = new FontFamily("Consolas"), FontSize = Math.Max(8, fontSize - 3), Foreground = Util.Brush("#B8FFFFFF") };
-            Canvas.SetLeft(cap, 2); Canvas.SetTop(cap, 0);
-            Canvas.Children.Add(cap);
+            Root.MinHeight = minHeight;
+            Root.Margin = new Thickness(0, 2, 0, 2);
+            Root.Children.Add(new Border { BorderBrush = Util.Brush("#66FFFFFF"), BorderThickness = new Thickness(0, 0, 0, 1) });
+            canvas.ClipToBounds = true;
+            Root.Children.Add(canvas);
+            Root.Children.Add(new TextBlock
+            {
+                Text = caption, FontFamily = new FontFamily("Consolas"), FontSize = Math.Max(8, fontSize - 3),
+                Foreground = Util.Brush("#B8FFFFFF"), Margin = new Thickness(2, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            });
             lines = new WShapes.Polyline[colors.Length];
             for (int i = 0; i < colors.Length; i++)
             {
                 lines[i] = new WShapes.Polyline { Stroke = Util.Brush(colors[i]), StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round };
-                Canvas.Children.Add(lines[i]);
+                canvas.Children.Add(lines[i]);
             }
         }
 
         /// <summary>total = скільки точок займають усю ширину (графік заповнюється справа).</summary>
         public void Draw(int idx, List<double> values, double ymax, int total)
         {
+            double w = canvas.ActualWidth, h = canvas.ActualHeight;
             PointCollection pts = new PointCollection();
             int n = values.Count;
-            if (n >= 2)
+            if (n >= 2 && w > 2 && h > 4)
             {
                 for (int i = 0; i < n; i++)
                 {
@@ -132,9 +136,11 @@ namespace SystemMonitor
         };
 
         protected override string Key { get { return "panel"; } }
+        protected override bool Resizable { get { return true; } }
         protected override bool BackgroundEnabled { get { return Cfg.BackgroundOnPanel; } }
 
-        readonly StackPanel stack = new StackPanel();
+        readonly Grid grid = new Grid();
+        int rowCount;
         readonly Dictionary<string, TextBlock> texts = new Dictionary<string, TextBlock>();
         readonly Dictionary<string, GraphView> graphs = new Dictionary<string, GraphView>();
         readonly Dictionary<string, KeyValuePair<string, string>> cache = new Dictionary<string, KeyValuePair<string, string>>();
@@ -150,7 +156,7 @@ namespace SystemMonitor
 
         public MainPanel()
         {
-            ContentHost.Children.Add(stack);
+            ContentHost.Children.Add(grid);
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             timer.Tick += delegate { try { Tick(); } catch (Exception ex) { Log.Write("tick: " + ex); } };
             timer.Start();
@@ -172,7 +178,9 @@ namespace SystemMonitor
 
         void Build()
         {
-            stack.Children.Clear();
+            grid.Children.Clear();
+            grid.RowDefinitions.Clear();
+            rowCount = 0;
             texts.Clear();
             graphs.Clear();
             double fs = Cfg.FontSize;
@@ -181,8 +189,8 @@ namespace SystemMonitor
             foreach (string s in samples) w = Math.Max(w, Measure(s, fs));
             w = Math.Ceiling(w) + 4;
 
-            stack.Width = w;
-            stack.Margin = new Thickness(Cfg.Padding);
+            grid.MinWidth = w;
+            grid.Margin = new Thickness(Cfg.Padding);
 
             bool any = false;
             foreach (RowDef r in RowDefs)
@@ -210,16 +218,25 @@ namespace SystemMonitor
             KeyValuePair<string, string> c;
             if (cache.TryGetValue(key, out c)) { tb.Text = c.Key; if (c.Value != null) tb.Foreground = Util.Brush(c.Value); }
             texts[key] = tb;
-            stack.Children.Add(tb);
+            tb.HorizontalAlignment = HorizontalAlignment.Left;
+            AddRow(tb, false);
         }
 
         void AddGraph(string key, double w)
         {
             string[] colors = key == "load" ? new[] { "#6EE7A1", "#6AA9FF" } : new[] { "#FFD166" };
             string caption = key == "load" ? "CPU / GPU, 2 хв" : "frame time";
-            GraphView g = new GraphView(w, Cfg.GraphHeight, caption, colors, Cfg.FontSize);
+            GraphView g = new GraphView(Cfg.GraphHeight, caption, colors, Cfg.FontSize);
             graphs[key] = g;
-            stack.Children.Add(g.Canvas);
+            AddRow(g.Root, true);
+        }
+
+        /// <summary>Рядки з текстом мають власну висоту, графіки ділять між собою вільне місце.</summary>
+        void AddRow(UIElement el, bool stretch)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = stretch ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Grid.SetRow(el, rowCount++);
+            grid.Children.Add(el);
         }
 
         void Set(string key, string text, string colorHex = null)

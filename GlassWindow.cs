@@ -40,10 +40,15 @@ namespace SystemMonitor
         int lastCfgMode = -99;
         bool placed;
         double lastSheenWidth = -1;
+        bool manualSize;
+        readonly DispatcherTimer sizeTimer;
         readonly DispatcherTimer saveTimer;
         readonly DispatcherTimer topTimer;
 
         protected abstract string Key { get; }
+
+        /// <summary>Чи можна змінювати розмір вікна, тягнучи за краї й кути.</summary>
+        protected virtual bool Resizable { get { return false; } }
 
         /// <summary>Режим, який реально діє: якщо Liquid Glass не вдалося запустити, показуємо суцільний.</summary>
         int Mode
@@ -60,7 +65,7 @@ namespace SystemMonitor
         protected GlassWindow()
         {
             WindowStyle = WindowStyle.None;
-            ResizeMode = ResizeMode.NoResize;
+            ResizeMode = Resizable ? ResizeMode.CanResize : ResizeMode.NoResize;
             ShowInTaskbar = false;
             ShowActivated = false;
             Topmost = true;
@@ -94,19 +99,38 @@ namespace SystemMonitor
             GlassImage.SetBinding(FrameworkElement.WidthProperty, new Binding("ActualWidth") { Source = Layers });
             GlassImage.SetBinding(FrameworkElement.HeightProperty, new Binding("ActualHeight") { Source = Layers });
 
-            Layers.Children.Add(GlassImage);
-            Layers.Children.Add(BgImage);
+            // Canvas має нульовий власний розмір, тож картинки (прив'язані до розміру Layers) не заважають вікну зменшуватись
+            Canvas bgCanvas = new Canvas { IsHitTestVisible = false };
+            bgCanvas.Children.Add(GlassImage);
+            bgCanvas.Children.Add(BgImage);
+            Layers.Children.Add(bgCanvas);
             Layers.Children.Add(TintRect);
             Layers.Children.Add(HighlightRect);
             Layers.Children.Add(SheenRect);
             Layers.Children.Add(ContentHost);
             Chrome.Child = Layers;
-            Content = Chrome;
+            Grid root = new Grid();
+            root.Children.Add(Chrome);
+            if (Resizable) AddGrips(root);
+            Content = root;
 
             MouseLeftButtonDown += OnDown;
-            SizeChanged += delegate { ApplyRegion(); SetupSheen(); };
+            SizeChanged += delegate
+            {
+                ApplyRegion();
+                SetupSheen();
+                if (manualSize) { sizeTimer.Stop(); sizeTimer.Start(); }
+            };
             Loaded += delegate { PlaceFirst(); };
             LocationChanged += delegate { if (placed) { saveTimer.Stop(); saveTimer.Start(); } };
+
+            sizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            sizeTimer.Tick += delegate
+            {
+                sizeTimer.Stop();
+                Cfg.Sizes[Key] = new[] { ActualWidth, ActualHeight };
+                Cfg.Save();
+            };
 
             saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             saveTimer.Tick += delegate
@@ -159,6 +183,8 @@ namespace SystemMonitor
         protected virtual ContextMenu BuildMenu()
         {
             ContextMenu m = new ContextMenu();
+            if (Resizable)
+                m.Items.Add(MakeItem("Авторозмір (за вмістом)", delegate { Cfg.Sizes.Remove(Key); Cfg.Save(); ApplyConfig(); }));
             m.Items.Add(MakeItem("Налаштування…", delegate { AppCore.OpenSettings(false); }));
             m.Items.Add(MakeItem("Статистика…", delegate { AppCore.OpenStats(); }));
             m.Items.Add(MakeItem("Сховати все (гаряча клавіша повертає)", delegate { AppCore.ToggleHidden(); }));
@@ -207,6 +233,77 @@ namespace SystemMonitor
         {
             ApplyStyle();
             ApplyBackground();
+            ApplySavedSize();
+        }
+
+        // ------------------------------------------------------------ розмір
+        void ApplySavedSize()
+        {
+            if (!Resizable) return;
+            double[] s;
+            if (Cfg.Sizes != null && Cfg.Sizes.TryGetValue(Key, out s) && s != null && s.Length == 2 && s[0] > 40 && s[1] > 40)
+            {
+                manualSize = true;
+                SizeToContent = SizeToContent.Manual;
+                Width = s[0];
+                Height = s[1];
+                Dispatcher.BeginInvoke(new Action(UpdateMinSize), DispatcherPriority.Loaded);
+            }
+            else
+            {
+                manualSize = false;
+                MinWidth = 0;
+                MinHeight = 0;
+                Width = double.NaN;
+                Height = double.NaN;
+                SizeToContent = SizeToContent.WidthAndHeight;
+            }
+        }
+
+        /// <summary>Менше за природний розмір вмісту зменшувати нема сенсу: інакше текст обрізається.</summary>
+        void UpdateMinSize()
+        {
+            if (!manualSize) return;
+            Chrome.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Size d = Chrome.DesiredSize;
+            MinWidth = Math.Ceiling(d.Width);
+            MinHeight = Math.Ceiling(d.Height);
+        }
+
+        void BeginResize(int dir)
+        {
+            if (Hwnd == IntPtr.Zero) return;
+            double w = ActualWidth, h = ActualHeight;
+            SizeToContent = SizeToContent.Manual;
+            Width = w;
+            Height = h;
+            manualSize = true;
+            UpdateMinSize();
+            Native.ReleaseCapture();
+            Native.SendMessage(Hwnd, 0x0112, new IntPtr(0xF000 + dir), IntPtr.Zero);   // WM_SYSCOMMAND, SC_SIZE + напрямок
+        }
+
+        void AddGrip(Grid root, int dir, HorizontalAlignment ha, VerticalAlignment va, double w, double h, Cursor cur, Thickness margin)
+        {
+            Border g = new Border { Background = Brushes.Transparent, Cursor = cur, Tag = "nodrag", HorizontalAlignment = ha, VerticalAlignment = va, Margin = margin };
+            if (w > 0) g.Width = w;
+            if (h > 0) g.Height = h;
+            g.MouseLeftButtonDown += delegate (object s, MouseButtonEventArgs e) { e.Handled = true; BeginResize(dir); };
+            root.Children.Add(g);
+        }
+
+        /// <summary>Невидимі ручки: краї 6 px, кути 14 px. Напрямки: 1 ліво, 2 право, 3 верх, 4 лівий верх, 5 правий верх, 6 низ, 7 лівий низ, 8 правий низ.</summary>
+        void AddGrips(Grid root)
+        {
+            const double e = 6, c = 14;
+            AddGrip(root, 1, HorizontalAlignment.Left, VerticalAlignment.Stretch, e, 0, Cursors.SizeWE, new Thickness(0, c, 0, c));
+            AddGrip(root, 2, HorizontalAlignment.Right, VerticalAlignment.Stretch, e, 0, Cursors.SizeWE, new Thickness(0, c, 0, c));
+            AddGrip(root, 3, HorizontalAlignment.Stretch, VerticalAlignment.Top, 0, e, Cursors.SizeNS, new Thickness(c, 0, c, 0));
+            AddGrip(root, 6, HorizontalAlignment.Stretch, VerticalAlignment.Bottom, 0, e, Cursors.SizeNS, new Thickness(c, 0, c, 0));
+            AddGrip(root, 4, HorizontalAlignment.Left, VerticalAlignment.Top, c, c, Cursors.SizeNWSE, new Thickness(0));
+            AddGrip(root, 5, HorizontalAlignment.Right, VerticalAlignment.Top, c, c, Cursors.SizeNESW, new Thickness(0));
+            AddGrip(root, 7, HorizontalAlignment.Left, VerticalAlignment.Bottom, c, c, Cursors.SizeNESW, new Thickness(0));
+            AddGrip(root, 8, HorizontalAlignment.Right, VerticalAlignment.Bottom, c, c, Cursors.SizeNWSE, new Thickness(0));
         }
 
         public void SetHeat(double temp)
